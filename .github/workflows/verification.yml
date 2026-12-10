@@ -51,9 +51,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: examples/commerce/pom.xml
+          cache-dependency-path: |
+            .github/maven-settings.xml
+            examples/commerce/pom.xml
       - name: Build the example for dependency scanning
-        run: mvn --batch-mode --no-transfer-progress -f examples/commerce/pom.xml package
+        run: >-
+          mvn --batch-mode --no-transfer-progress --strict-checksums
+          --settings .github/maven-settings.xml -f examples/commerce/pom.xml package
       - name: Scan project sources and Java dependencies
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         env:
