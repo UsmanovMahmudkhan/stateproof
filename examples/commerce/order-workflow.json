@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "requests": [
+    {
+      "id": "create-order",
+      "method": "POST",
+      "path": "/orders",
+      "body": {"totalCents": 1250},
+      "outputs": {"orderId": {"pointer": "/id", "type": "string"}}
+    },
+    {
+      "id": "find-order",
+      "method": "GET",
+      "path": "/orders/{{orderId}}"
+    }
+  ]
+}

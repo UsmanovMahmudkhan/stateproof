@@ -11,4 +11,11 @@ CREATE TABLE refunds (
     status text NOT NULL
 );
 
+CREATE SEQUENCE order_numbers;
+
+CREATE TABLE orders (
+    id text PRIMARY KEY,
+    total_cents integer NOT NULL CHECK (total_cents > 0)
+);
+
 INSERT INTO payments (payment_id, paid_cents) VALUES ('payment-1', 1000);

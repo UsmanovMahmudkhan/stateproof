@@ -44,6 +44,10 @@ The demo writes verification reports to `out/demo/`. The CLI exits `1` for the e
 | 1 | `regression` | At least one compared HTTP response or database row differed between versions. |
 | 2 | `incomplete` | Input validation, environment setup, baseline reproduction, execution, observation, or cleanup failed. |
 
+## Replay dependent requests
+
+Version 2 workflows can use a value returned by an earlier response in a later request. For example, an order lookup uses the ID returned when that same environment created the order. See the [workflow format](docs/workflows.md) and [order example](examples/commerce/order-workflow.json).
+
 ## Data and isolation
 
 StateProof uses synthetic seed data and synthetic unauthenticated requests. StateProof creates separate internal networks without a host gateway or published ports and applies configured resource limits on cgroup-enabled Docker daemons. The Docker operator controls the host and its daemon.

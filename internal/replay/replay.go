@@ -22,6 +22,7 @@ import (
 const requestTimeout = 5 * time.Second
 
 type Job struct {
+	Version      int                `json:"version,omitempty"`
 	Mode         string             `json:"mode"`
 	Port         int                `json:"port"`
 	ReadyPath    string             `json:"readyPath"`
@@ -41,7 +42,11 @@ func Run(ctx context.Context, job Job) Result {
 	if err := workflow.ValidatePath(job.ReadyPath, job.RedactFields); err != nil {
 		return Result{Failure: "invalid readiness path"}
 	}
-	if err := workflow.ValidateRequests(job.Requests, job.RedactFields); err != nil {
+	version := job.Version
+	if version == 0 {
+		version = workflow.Version
+	}
+	if err := workflow.ValidateRequests(version, job.Requests, job.RedactFields); err != nil {
 		return Result{Failure: err.Error()}
 	}
 	target := &url.URL{Scheme: "http", Host: net.JoinHostPort("app", strconv.Itoa(job.Port))}
@@ -108,8 +113,9 @@ func waitReady(ctx context.Context, client *http.Client, target string) error {
 func execute(ctx context.Context, client *http.Client, origin string, job Job) Result {
 	result := Result{Observations: make([]workflow.Observation, 0, len(job.Requests))}
 	var observedBytes int
+	bindings := workflow.Bindings{}
 	for _, request := range job.Requests {
-		observation, err := send(ctx, client, origin, request, job.RedactFields, job.Mode == "record")
+		observation, err := executeStep(ctx, client, origin, job, request, bindings)
 		if err != nil {
 			result.Failure = fmt.Sprintf("step %s: %v", request.ID, err)
 			break
@@ -122,6 +128,26 @@ func execute(ctx context.Context, client *http.Client, origin string, job Job) R
 		result.Observations = append(result.Observations, observation)
 	}
 	return result
+}
+
+func executeStep(ctx context.Context, client *http.Client, origin string, job Job, request workflow.Request, bindings workflow.Bindings) (workflow.Observation, error) {
+	if job.Version == workflow.DependentVersion {
+		rendered, err := bindings.Render(request, job.RedactFields)
+		if err != nil {
+			return workflow.Observation{}, err
+		}
+		request = rendered
+	}
+	observation, err := send(ctx, client, origin, request, job.RedactFields, job.Mode == "record")
+	if err != nil {
+		return workflow.Observation{}, err
+	}
+	if job.Version == workflow.DependentVersion {
+		if err := bindings.Capture(request, observation.Body, job.RedactFields); err != nil {
+			return workflow.Observation{}, err
+		}
+	}
+	return observation, nil
 }
 
 func send(ctx context.Context, client *http.Client, origin string, request workflow.Request, redact []string, recording bool) (workflow.Observation, error) {
