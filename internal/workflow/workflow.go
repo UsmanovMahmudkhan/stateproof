@@ -17,10 +17,11 @@ import (
 )
 
 const (
-	Version         = 1
-	MaxMessageBytes = 1 << 20
-	MaxFileBytes    = 16 << 20
-	MaxSteps        = 100
+	Version          = 1
+	DependentVersion = 2
+	MaxMessageBytes  = 1 << 20
+	MaxFileBytes     = 16 << 20
+	MaxSteps         = 100
 )
 
 var (
@@ -49,11 +50,13 @@ type Table struct {
 func (t Table) NameParts() string { return t.Schema + "." + t.Name }
 
 type Request struct {
-	ID      string            `json:"id"`
-	Method  string            `json:"method"`
-	Path    string            `json:"path"`
-	Headers map[string]string `json:"headers,omitempty"`
-	Body    json.RawMessage   `json:"body,omitempty"`
+	ID           string             `json:"id"`
+	Method       string             `json:"method"`
+	Path         string             `json:"path"`
+	Headers      map[string]string  `json:"headers,omitempty"`
+	Body         json.RawMessage    `json:"body,omitempty"`
+	Outputs      bindingMap[Output] `json:"outputs,omitempty"`
+	BodyBindings bindingMap[string] `json:"bodyBindings,omitempty"`
 }
 
 type Script struct {
@@ -135,14 +138,11 @@ func Identifier(s string) bool { return identifier.MatchString(s) }
 func ImageID(s string) bool    { return imageID.MatchString(s) }
 
 func (s Script) Validate(extra []string) error {
-	if s.Version != Version {
-		return errors.New("unsupported script version")
-	}
-	return ValidateRequests(s.Requests, extra)
+	return ValidateRequests(s.Version, s.Requests, extra)
 }
 
 func (r Recording) Validate() error {
-	if r.Version != Version || !ImageID(r.BaselineImageID) || !snapshotID.MatchString(r.SnapshotSHA256) {
+	if (r.Version != Version && r.Version != DependentVersion) || !ImageID(r.BaselineImageID) || !snapshotID.MatchString(r.SnapshotSHA256) {
 		return errors.New("invalid recording version, image ID, or snapshot checksum")
 	}
 	for i, step := range r.Steps {
@@ -154,19 +154,35 @@ func (r Recording) Validate() error {
 			return fmt.Errorf("invalid recorded response at step %d: %w", i+1, err)
 		}
 	}
-	return ValidateRequests(r.Requests(), r.RedactFields)
+	return ValidateRequests(r.Version, r.Requests(), r.RedactFields)
 }
 
-func ValidateRequests(requests []Request, extra []string) error {
+func ValidateRequests(version int, requests []Request, extra []string) error {
+	if version != Version && version != DependentVersion {
+		return errors.New("unsupported workflow version")
+	}
 	if len(requests) == 0 || len(requests) > MaxSteps {
 		return fmt.Errorf("a workflow must contain between 1 and %d requests", MaxSteps)
 	}
 	ids := map[string]bool{}
+	bindings := Bindings{}
 	for i, request := range requests {
 		if !stepID.MatchString(request.ID) || ids[request.ID] {
 			return fmt.Errorf("invalid or duplicate ID at step %d", i+1)
 		}
 		ids[request.ID] = true
+		if version == DependentVersion {
+			if _, err := bindings.Render(request, extra); err != nil {
+				return fmt.Errorf("step %s: %w", request.ID, err)
+			}
+			if err := bindings.declare(request.Outputs, extra); err != nil {
+				return fmt.Errorf("step %s: %w", request.ID, err)
+			}
+			continue
+		}
+		if len(request.Outputs) != 0 || len(request.BodyBindings) != 0 {
+			return fmt.Errorf("step %s: bindings require workflow version 2", request.ID)
+		}
 		if err := request.Validate(extra); err != nil {
 			return fmt.Errorf("step %s: %w", request.ID, err)
 		}
@@ -259,6 +275,17 @@ func PrepareJSON(body []byte, extra []string, redact bool) (json.RawMessage, err
 	if len(body) == 0 {
 		return nil, nil
 	}
+	value, err := decodeJSONValue(body)
+	if err != nil {
+		return nil, err
+	}
+	if err := sanitize(value, extra, redact); err != nil {
+		return nil, err
+	}
+	return json.Marshal(value)
+}
+
+func decodeJSONValue(body []byte) (any, error) {
 	if len(body) > MaxMessageBytes {
 		return nil, errors.New("JSON body exceeds 1 MiB")
 	}
@@ -268,10 +295,7 @@ func PrepareJSON(body []byte, extra []string, redact bool) (json.RawMessage, err
 	if err != nil || decoder.Decode(new(any)) != io.EOF {
 		return nil, errors.New("expected a single JSON value with unique object keys and at most 128 levels")
 	}
-	if err := sanitize(value, extra, redact); err != nil {
-		return nil, err
-	}
-	return json.Marshal(value)
+	return value, nil
 }
 
 func readValue(decoder *json.Decoder, depth int) (any, error) {

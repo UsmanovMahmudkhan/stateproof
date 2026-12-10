@@ -15,16 +15,16 @@ FROM jre AS runtime
 COPY --chmod=0444 --from=build /src/target/commerce-1.0.0.jar /app/commerce.jar
 
 FROM runtime AS baseline
-ENV COMMERCE_REFUND_MULTIPLIER=1
+ENV COMMERCE_REFUND_MULTIPLIER=1 COMMERCE_ORDER_PREFIX=baseline-order-
 
 FROM runtime AS candidate
-ENV COMMERCE_REFUND_MULTIPLIER=2
+ENV COMMERCE_REFUND_MULTIPLIER=2 COMMERCE_ORDER_PREFIX=candidate-order-
 
 FROM jre AS runtime-native
 COPY --chmod=0444 target/commerce-1.0.0.jar /app/commerce.jar
 
 FROM runtime-native AS baseline-native
-ENV COMMERCE_REFUND_MULTIPLIER=1
+ENV COMMERCE_REFUND_MULTIPLIER=1 COMMERCE_ORDER_PREFIX=baseline-order-
 
 FROM runtime-native AS candidate-native
-ENV COMMERCE_REFUND_MULTIPLIER=2
+ENV COMMERCE_REFUND_MULTIPLIER=2 COMMERCE_ORDER_PREFIX=candidate-order-

@@ -65,12 +65,12 @@ func Record(ctx context.Context, cfg workflow.Config, script workflow.Script, ar
 	if err := checkRunner(ctx); err != nil {
 		return workflow.Recording{}, err
 	}
-	result, err := runLane(ctx, cfg, id, "record", archive, script.Requests, nil)
+	result, err := runLane(ctx, cfg, id, "record", archive, script.Version, script.Requests, nil)
 	if err != nil {
 		return workflow.Recording{}, err
 	}
 	recording := workflow.Recording{
-		Version: workflow.Version, BaselineImageID: id, SnapshotSHA256: snapshotSHA,
+		Version: script.Version, BaselineImageID: id, SnapshotSHA256: snapshotSHA,
 		RedactFields: cfg.RedactFields, Steps: make([]workflow.Step, len(script.Requests)),
 	}
 	for i, request := range script.Requests {
@@ -113,7 +113,7 @@ func verify(ctx context.Context, cfg workflow.Config, recording workflow.Recordi
 		return err
 	}
 	requests := recording.Requests()
-	baseline, err := runLane(ctx, cfg, baselineID, "verify", archive, requests, nil)
+	baseline, err := runLane(ctx, cfg, baselineID, "verify", archive, recording.Version, requests, nil)
 	if err != nil {
 		return fmt.Errorf("baseline: %w", err)
 	}
@@ -124,7 +124,7 @@ func verify(ctx context.Context, cfg workflow.Config, recording workflow.Recordi
 			return fmt.Errorf("baseline did not reproduce recorded HTTP response for step %s", requests[i].ID)
 		}
 	}
-	candidate, err := runLane(ctx, cfg, candidateID, "verify", archive, requests, baseline.initial)
+	candidate, err := runLane(ctx, cfg, candidateID, "verify", archive, recording.Version, requests, baseline.initial)
 	report.EquivalentStart = candidate.checkedInitial
 	if err != nil {
 		return fmt.Errorf("candidate: %w", err)
@@ -157,7 +157,7 @@ type laneResult struct {
 	checkedInitial bool
 }
 
-func runLane(ctx context.Context, cfg workflow.Config, image, mode string, archive []byte, requests []workflow.Request, expected database.State) (result laneResult, err error) {
+func runLane(ctx context.Context, cfg workflow.Config, image, mode string, archive []byte, version int, requests []workflow.Request, expected database.State) (result laneResult, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 150*time.Second)
 	defer cancel()
 	lane, err := sandbox.New(image, cfg.Port)
@@ -185,6 +185,9 @@ func runLane(ctx context.Context, cfg workflow.Config, image, mode string, archi
 		return result, err
 	}
 	job := replay.Job{Mode: mode, Port: cfg.Port, ReadyPath: cfg.ReadyPath, Requests: requests, RedactFields: cfg.RedactFields}
+	if version != workflow.Version {
+		job.Version = version
+	}
 	result.observations, err = runHTTP(ctx, lane, job)
 	if err != nil || mode == "record" {
 		return result, err

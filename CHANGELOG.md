@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11
+
+- Version 2 workflow recordings support typed outputs from earlier responses and lane-local bindings in request paths and JSON bodies.
+
 ## 2026-12-10
 
 - GitHub Actions builds one commerce JAR, scans its dependencies, and uses the same artifact to build both Docker images for acceptance testing. Commits on development branches run verification through their pull requests.
