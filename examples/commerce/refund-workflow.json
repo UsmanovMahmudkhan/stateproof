@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "requests": [
+    {
+      "id": "submit-refund",
+      "method": "POST",
+      "path": "/payments/payment-1/refunds",
+      "headers": {"Content-Type": "application/json"},
+      "body": {"refundId": "refund-1", "amountCents": 300}
+    },
+    {
+      "id": "read-refund",
+      "method": "GET",
+      "path": "/refunds/refund-1",
+      "headers": {"Accept": "application/json"}
+    }
+  ]
+}

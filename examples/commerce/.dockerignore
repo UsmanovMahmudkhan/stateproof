@@ -1,0 +1,3 @@
+target/*
+!target/commerce-1.0.0.jar
+*.dump

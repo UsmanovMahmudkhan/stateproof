@@ -1,0 +1,79 @@
+x-runtime: &runtime
+  networks: [lane]
+  init: true
+  security_opt: [no-new-privileges:true]
+  mem_limit: 384m
+  cpus: 1.0
+  pids_limit: 128
+  logging:
+    driver: none
+
+x-no-proxy: &no-proxy
+  HTTP_PROXY: ""
+  HTTPS_PROXY: ""
+  ALL_PROXY: ""
+  NO_PROXY: ""
+  FTP_PROXY: ""
+  http_proxy: ""
+  https_proxy: ""
+  all_proxy: ""
+  no_proxy: ""
+  ftp_proxy: ""
+
+services:
+  db:
+    <<: *runtime
+    image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    pull_policy: never
+    environment:
+      <<: *no-proxy
+      POSTGRES_DB: stateproof
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets: [postgres_password]
+    tmpfs:
+      - /var/lib/postgresql/data:size=256m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "stateproof"]
+      interval: 1s
+      timeout: 2s
+      retries: 25
+  app:
+    <<: *runtime
+    image: "${STATEPROOF_APP_IMAGE:-stateproof-commerce:baseline}"
+    pull_policy: never
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    environment:
+      <<: *no-proxy
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "${STATEPROOF_APP_PORT:-8080}"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/stateproof
+      SPRING_DATASOURCE_USERNAME: stateproof_app
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    secrets:
+      - source: app_password
+        target: spring.datasource.password
+  runner:
+    <<: *runtime
+    image: stateproof-runner:local
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 192m
+    pids_limit: 64
+
+networks:
+  lane:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+secrets:
+  postgres_password:
+    environment: STATEPROOF_ADMIN_PASSWORD
+  app_password:
+    environment: STATEPROOF_APP_PASSWORD

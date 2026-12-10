@@ -1,0 +1,59 @@
+name: Verification
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Format, static analysis, unit, race and property tests
+        run: make test
+      - name: Commerce acceptance and failure cases
+        run: |
+          make demo
+          make failure-cases
+          make isolation
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: commerce-verification-reports
+          path: |
+            out/demo/control.json
+            out/demo/regression.json
+            out/demo/repeated.json
+          if-no-files-found: ignore
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the example for dependency scanning
+        run: mvn --batch-mode --no-transfer-progress -f examples/commerce/pom.xml package
+      - name: Scan project sources and Java dependencies
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        env:
+          TRIVY_OFFLINE_SCAN: 'true'
+        with:
+          version: v0.77.0
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          skip-dirs: .git,out,bin
+          severity: HIGH,CRITICAL
+          exit-code: '1'
