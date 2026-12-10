@@ -2,6 +2,7 @@ name: Verification
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -9,6 +10,7 @@ permissions:
 
 jobs:
   verification:
+    needs: security
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -19,9 +21,14 @@ jobs:
           cache: false
       - name: Format, static analysis, unit, race and property tests
         run: make test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: commerce-fixture
+          path: examples/commerce/target
       - name: Commerce acceptance and failure cases
         run: |
-          make demo
+          make build fixtures-images postgres
+          make acceptance
           make failure-cases
           make isolation
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -43,8 +50,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            .github/maven-settings.xml
+            examples/commerce/pom.xml
       - name: Build the example for dependency scanning
-        run: mvn --batch-mode --no-transfer-progress -f examples/commerce/pom.xml package
+        run: >-
+          mvn --batch-mode --no-transfer-progress --strict-checksums
+          --settings .github/maven-settings.xml -f examples/commerce/pom.xml package
       - name: Scan project sources and Java dependencies
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         env:
@@ -57,3 +70,9 @@ jobs:
           skip-dirs: .git,out,bin
           severity: HIGH,CRITICAL
           exit-code: '1'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: commerce-fixture
+          path: examples/commerce/target/commerce-1.0.0.jar
+          if-no-files-found: error
+          overwrite: true
