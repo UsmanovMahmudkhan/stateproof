@@ -1,22 +1,30 @@
 # StateProof
 
-StateProof verifies that two backend application versions behave the same when they start from equivalent PostgreSQL state and receive the same HTTP workflow. The CLI records an ordered workflow and reports differences in HTTP results and persisted rows.
+Stateful regression testing for backend services.
 
-## Run the commerce example
+## About
+
+StateProof is a Go CLI that records HTTP workflows and replays them against two versions of a Spring Boot application. Each version starts from the same PostgreSQL snapshot in an isolated Docker environment. StateProof compares API responses and committed database rows, so engineers can catch unintended writes even when the API responses match.
+
+## Quick start
 
 On Linux, install Docker Engine 28 or newer with Docker Compose v2 and Buildx, GNU Make, Bash, and Python 3. Run the demo from the repository root.
 
-    make demo
+```bash
+make demo
+```
 
 The standard build uses Docker for Go and Java. On hosts with Go 1.26.12, a Java 21 JDK, and Maven installed, use the native build to reduce disk usage.
 
-    make demo BUILD_MODE=native
+```bash
+make demo BUILD_MODE=native
+```
 
 With the CLI and images already built, run the acceptance workflow again with `make acceptance`.
 
 The fixture submits a 300-cent refund, then reads it back. Both versions return HTTP 201 and 200 with identical JSON. StateProof reports that the baseline payment has 300 refunded cents and the faulty candidate has 600. The script checks a baseline-versus-baseline control and reruns the candidate to confirm the same report.
 
-Artifacts are written to [out/demo](out/demo/). The CLI exits `1` for the expected faulty verification. The acceptance script exits successfully when it confirms that result.
+The demo writes verification reports to `out/demo/`. The CLI exits `1` for the expected faulty verification. The acceptance script exits successfully when it confirms that result.
 
 ## Verify another Spring Boot application
 
