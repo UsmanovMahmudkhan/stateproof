@@ -6,7 +6,7 @@ MAVEN_FLAGS ?=
 BUILD_MODE ?= docker
 POSTGRES_IMAGE := postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
 
-.PHONY: build fixtures postgres test demo acceptance failure-cases build-native fixtures-native test-native isolation
+.PHONY: build fixtures postgres test demo acceptance failure-cases build-native fixtures-native fixtures-images test-native isolation
 
 build:
 	$(DOCKER) build --target cli-artifact --output type=local,dest=bin .
@@ -42,6 +42,9 @@ build-native:
 
 fixtures-native:
 	$(MAVEN) $(MAVEN_FLAGS) --batch-mode --no-transfer-progress -f examples/commerce/pom.xml package
+	$(MAKE) fixtures-images
+
+fixtures-images:
 	$(DOCKER) build --target baseline-native --tag stateproof-commerce:baseline examples/commerce
 	$(DOCKER) build --target candidate-native --tag stateproof-commerce:candidate examples/commerce
 
