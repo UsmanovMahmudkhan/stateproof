@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StateProof Report Viewer</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+        <span>StateProof <span class="brand-secondary">Report viewer</span></span>
+      </div>
+      <div class="header-actions">
+        <button id="example-report" class="button button-secondary" type="button">Load example</button>
+        <button id="open-report" class="button button-primary" type="button">Open report</button>
+        <input id="report-file" type="file" accept=".json,application/json" aria-label="Verification report JSON" hidden>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="frame" tabindex="-1">
+    <h1>Verification report</h1>
+    <p id="report-error" class="message error" role="alert" hidden></p>
+    <p id="load-status" class="sr-only" role="status"></p>
+    <div id="empty" class="empty">
+      <h2>Open a StateProof report</h2>
+      <p>Select a JSON report from <code>stateproof verify</code> or load the synthetic example.</p>
+    </div>
+    <section id="report" aria-labelledby="report-outcome" hidden>
+      <div class="summary">
+        <div class="verdict">
+          <div id="outcome-badge" class="outcome-badge" data-outcome="regression">
+            <span class="outcome-dot" aria-hidden="true"></span>
+            <h2 id="report-outcome" tabindex="-1"></h2>
+          </div>
+          <p id="outcome-summary"></p>
+          <p id="report-failure" class="failure" hidden></p>
+        </div>
+        <div class="source">
+          <span id="report-source"></span>
+          <button id="clear-report" type="button" class="button button-quiet">Clear report</button>
+        </div>
+        <dl class="stats">
+          <div><dt>Compared steps</dt><dd id="step-count"></dd></div>
+          <div><dt>HTTP differences</dt><dd id="http-count"></dd></div>
+          <div><dt>PostgreSQL differences</dt><dd id="row-count"></dd></div>
+          <div><dt>Initial state</dt><dd id="initial-state" class="state-value"></dd></div>
+        </dl>
+      </div>
+      <details id="provenance" class="provenance" hidden>
+        <summary>Report metadata</summary>
+        <dl id="provenance-fields"></dl>
+      </details>
+      <section class="evidence" aria-labelledby="evidence-title">
+        <div class="evidence-header">
+          <h2 id="evidence-title">Evidence</h2>
+          <div class="categories" role="group" aria-label="Evidence category">
+            <button id="show-http" type="button" aria-pressed="false">HTTP <span id="http-tab-count"></span></button>
+            <button id="show-database" type="button" aria-pressed="false">PostgreSQL <span id="db-tab-count"></span></button>
+          </div>
+        </div>
+        <div id="evidence-empty" class="evidence-empty" hidden></div>
+        <div id="evidence-browser" class="evidence-browser" hidden>
+          <nav class="entries" aria-label="Evidence entries">
+            <div class="entry-header">
+              <h3 id="entry-heading"></h3>
+              <p id="page-position" aria-live="polite"></p>
+            </div>
+            <ul id="evidence-list"></ul>
+            <div id="pagination" class="pagination" hidden>
+              <button id="previous-page" type="button" class="button button-secondary">Previous</button>
+              <button id="next-page" type="button" class="button button-secondary">Next</button>
+            </div>
+          </nav>
+          <article id="evidence-detail" aria-labelledby="detail-heading" tabindex="-1"></article>
+        </div>
+      </section>
+    </section>
+    <footer>Reports are opened in this browser.</footer>
+  </main>
+</body>
+</html>

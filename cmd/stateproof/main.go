@@ -18,14 +18,13 @@ import (
 	"stateproof/internal/snapshot"
 	"stateproof/internal/storage"
 	"stateproof/internal/verification"
+	"stateproof/internal/viewer"
 	"stateproof/internal/workflow"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
 	code, err := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -35,12 +34,17 @@ func main() {
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
-		fmt.Fprintln(stdout, "Usage: stateproof <snapshot|record|verify> [flags]")
+		fmt.Fprintln(stdout, "Usage: stateproof <snapshot|record|verify|view> [flags]")
 		if len(args) == 0 {
 			return 2, nil
 		}
 		return 0, nil
 	}
+	if args[0] == "view" {
+		return runViewer(ctx, args[1:], stdout, stderr)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
 	if args[0] == "_runner" {
 		return runWorker(ctx, os.Stdin, stdout)
 	}
@@ -86,6 +90,25 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) (int, err
 	default:
 		return verify(ctx, options, stdout)
 	}
+}
+
+func runViewer(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
+	flags := flag.NewFlagSet("view", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	port := flags.Int("port", 0, "loopback port (0 chooses a free port)")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0, nil
+		}
+		return 2, nil
+	}
+	if flags.NArg() != 0 || *port < 0 || *port > 65535 {
+		return 2, errors.New("view accepts only --port between 0 and 65535")
+	}
+	if err := viewer.Serve(ctx, *port, stdout); err != nil {
+		return 2, fmt.Errorf("serve report viewer: %w", err)
+	}
+	return 0, nil
 }
 
 type commandOptions struct {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12
+
+- Added a local report viewer for verification outcomes and side-by-side HTTP and PostgreSQL evidence.
+
 ## 2026-12-11
 
 - Version 2 workflow recordings support typed outputs from earlier responses and lane-local bindings in request paths and JSON bodies.
