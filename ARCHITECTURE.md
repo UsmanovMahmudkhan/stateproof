@@ -31,3 +31,7 @@ Each lane gets a unique internal IPv4 bridge in isolated gateway mode. An epheme
 The runner limits each message to 1 MiB, each request to five seconds, and each ordered workflow to 100 steps. The overall CLI deadline is five minutes. A separate cleanup deadline allows deletion of project containers and networks after cancellation. Each configured database table is limited to 10,000 rows with a combined 16 MiB read limit.
 
 The database comparison observes committed final state for the configured tables and columns.
+
+## Local report viewer
+
+The `view` command serves embedded static assets and a synthetic example on IPv4 loopback. It accepts requests for those assets from the bound local address. Real reports are opened through the browser file picker and parsed in browser memory. The viewer uses text-only DOM insertion for report values and displays the existing verification outcome and evidence schema. [Viewer guide](docs/report-viewer.md)

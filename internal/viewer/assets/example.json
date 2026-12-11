@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "outcome": "regression",
+  "equivalentInitialState": true,
+  "comparedSteps": 2,
+  "httpDifferences": [
+    {
+      "stepId": "refund-status",
+      "baseline": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {"paymentId": "payment-1042", "status": "applied", "refundedCents": 300}
+      },
+      "candidate": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {"paymentId": "payment-1042", "status": "applied", "refundedCents": 600}
+      }
+    }
+  ],
+  "databaseDifferences": [
+    {
+      "table": "public.payments",
+      "keyColumns": ["payment_id"],
+      "key": ["payment-1042"],
+      "before": {"payment_id": "payment-1042", "paid_cents": 1000, "refunded_cents": 0},
+      "baseline": {"payment_id": "payment-1042", "paid_cents": 1000, "refunded_cents": 300},
+      "candidate": {"payment_id": "payment-1042", "paid_cents": 1000, "refunded_cents": 600},
+      "baselineOperation": "update",
+      "candidateOperation": "update"
+    }
+  ]
+}

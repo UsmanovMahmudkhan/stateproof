@@ -44,6 +44,14 @@ The demo writes verification reports to `out/demo/`. The CLI exits `1` for the e
 | 1 | `regression` | At least one compared HTTP response or database row differed between versions. |
 | 2 | `incomplete` | Input validation, environment setup, baseline reproduction, execution, observation, or cleanup failed. |
 
+## Inspect a verification report
+
+With the CLI built, start the local viewer and open the loopback URL it prints.
+
+    bin/stateproof view
+
+The viewer opens a synthetic example. Use **Open report** to inspect a JSON file from `stateproof verify`. Switch between HTTP steps and PostgreSQL rows to compare baseline and candidate evidence. See the [viewer guide](docs/report-viewer.md).
+
 ## Replay dependent requests
 
 Version 2 workflows can use a value returned by an earlier response in a later request. For example, an order lookup uses the ID returned when that same environment created the order. See the [workflow format](docs/workflows.md) and [order example](examples/commerce/order-workflow.json).
