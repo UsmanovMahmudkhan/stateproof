@@ -1,0 +1,18 @@
+{
+  "baselineImage": "stateproof-commerce:baseline",
+  "candidateImage": "stateproof-commerce:candidate",
+  "port": 8080,
+  "readyPath": "/actuator/health",
+  "tables": [
+    {"schema": "public", "name": "orders", "columns": ["id", "total_cents"]}
+  ],
+  "comparison": {
+    "version": 1,
+    "generatedIDs": [
+      {
+        "output": "orderId",
+        "httpReferences": [{"stepId": "find-order", "pointer": "/id"}]
+      }
+    ]
+  }
+}

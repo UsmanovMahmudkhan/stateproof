@@ -26,17 +26,24 @@ const (
 	Incomplete Outcome = "incomplete"
 )
 
+type ComparisonEvidence struct {
+	SHA256              string                         `json:"sha256"`
+	GeneratedIDMatches  []workflow.GeneratedIDMatch    `json:"generatedIDMatches,omitempty"`
+	ReferenceMismatches []workflow.IDReferenceMismatch `json:"referenceMismatches,omitempty"`
+}
+
 type Report struct {
-	Version          int               `json:"version"`
-	Outcome          Outcome           `json:"outcome"`
-	SnapshotSHA256   string            `json:"snapshotSha256,omitempty"`
-	BaselineImageID  string            `json:"baselineImageId,omitempty"`
-	CandidateImageID string            `json:"candidateImageId,omitempty"`
-	EquivalentStart  bool              `json:"equivalentInitialState"`
-	ComparedSteps    int               `json:"comparedSteps"`
-	HTTPDifferences  []diff.HTTPChange `json:"httpDifferences"`
-	RowDifferences   []diff.RowChange  `json:"databaseDifferences"`
-	Failure          string            `json:"failure,omitempty"`
+	Version          int                 `json:"version"`
+	Outcome          Outcome             `json:"outcome"`
+	SnapshotSHA256   string              `json:"snapshotSha256,omitempty"`
+	BaselineImageID  string              `json:"baselineImageId,omitempty"`
+	CandidateImageID string              `json:"candidateImageId,omitempty"`
+	EquivalentStart  bool                `json:"equivalentInitialState"`
+	ComparedSteps    int                 `json:"comparedSteps"`
+	HTTPDifferences  []diff.HTTPChange   `json:"httpDifferences"`
+	RowDifferences   []diff.RowChange    `json:"databaseDifferences"`
+	Comparison       *ComparisonEvidence `json:"comparison,omitempty"`
+	Failure          string              `json:"failure,omitempty"`
 }
 
 func NewReport() Report {
@@ -96,6 +103,13 @@ func verify(ctx context.Context, cfg workflow.Config, recording workflow.Recordi
 	if !slices.Equal(cfg.RedactFields, recording.RedactFields) {
 		return errors.New("redactFields differ from the recording")
 	}
+	comparison, err := cfg.Comparison.Compile(recording)
+	if err != nil {
+		return fmt.Errorf("invalid comparison policy: %w", err)
+	}
+	if comparison != nil {
+		report.Comparison = &ComparisonEvidence{SHA256: comparison.SHA256}
+	}
 	baselineID, err := sandbox.ImageID(ctx, cfg.BaselineImage)
 	if err != nil {
 		return err
@@ -117,20 +131,36 @@ func verify(ctx context.Context, cfg workflow.Config, recording workflow.Recordi
 	if err != nil {
 		return fmt.Errorf("baseline: %w", err)
 	}
-	for i, observed := range baseline.observations {
-		expected := recording.Steps[i].Response
-		expected.Body, err = workflow.PrepareJSON(expected.Body, cfg.RedactFields, true)
-		if err != nil || !diff.SameHTTP(observed, expected) {
-			return fmt.Errorf("baseline did not reproduce recorded HTTP response for step %s", requests[i].ID)
+	expected := make([]workflow.Observation, len(recording.Steps))
+	for i, step := range recording.Steps {
+		expected[i] = step.Response
+		expected[i].Body, err = workflow.PrepareJSON(expected[i].Body, cfg.RedactFields, true)
+		if err != nil {
+			return fmt.Errorf("invalid recorded HTTP response for step %s", requests[i].ID)
 		}
+	}
+	reproduction, err := comparison.Compare(expected, baseline.observations)
+	if err != nil {
+		return fmt.Errorf("baseline reproduction: %w", err)
+	}
+	if changes := diff.HTTP(requests, expected, baseline.observations, reproduction.Equivalent); len(changes) != 0 {
+		return fmt.Errorf("baseline did not reproduce recorded HTTP response for step %s", changes[0].StepID)
 	}
 	candidate, err := runLane(ctx, cfg, candidateID, "verify", archive, recording.Version, requests, baseline.initial)
 	report.EquivalentStart = candidate.checkedInitial
 	if err != nil {
 		return fmt.Errorf("candidate: %w", err)
 	}
+	httpComparison, err := comparison.Compare(baseline.observations, candidate.observations)
+	if err != nil {
+		return fmt.Errorf("HTTP comparison: %w", err)
+	}
+	if report.Comparison != nil {
+		report.Comparison.GeneratedIDMatches = httpComparison.GeneratedIDMatches
+		report.Comparison.ReferenceMismatches = httpComparison.ReferenceMismatches
+	}
 	report.ComparedSteps = len(requests)
-	report.HTTPDifferences = diff.HTTP(requests, baseline.observations, candidate.observations)
+	report.HTTPDifferences = diff.HTTP(requests, baseline.observations, candidate.observations, httpComparison.Equivalent)
 	report.RowDifferences, err = diff.Rows(baseline.initial, baseline.final, candidate.final)
 	if err != nil {
 		report.RowDifferences = []diff.RowChange{}

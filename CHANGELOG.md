@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-13
+
+- Added opt-in HTTP comparison for generated IDs. Reports record matched IDs, incorrect references, and the applied policy digest.
+
 ## 2026-12-12
 
 - Added a local report viewer for verification outcomes and side-by-side HTTP and PostgreSQL evidence.

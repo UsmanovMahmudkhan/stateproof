@@ -30,6 +30,7 @@ jobs:
           make build fixtures-images postgres
           make acceptance
           bash tests/dependent-replay.sh
+          bash tests/http-id-comparison.sh
           make failure-cases
           make isolation
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -41,6 +42,7 @@ jobs:
             out/demo/regression.json
             out/demo/repeated.json
             out/dependent-replay/report.json
+            out/dependent-replay/http-comparison-report.json
           if-no-files-found: ignore
 
   security:
