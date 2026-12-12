@@ -33,12 +33,13 @@ var (
 )
 
 type Config struct {
-	BaselineImage  string   `json:"baselineImage"`
-	CandidateImage string   `json:"candidateImage"`
-	Port           int      `json:"port"`
-	ReadyPath      string   `json:"readyPath"`
-	Tables         []Table  `json:"tables"`
-	RedactFields   []string `json:"redactFields,omitempty"`
+	BaselineImage  string            `json:"baselineImage"`
+	CandidateImage string            `json:"candidateImage"`
+	Port           int               `json:"port"`
+	ReadyPath      string            `json:"readyPath"`
+	Tables         []Table           `json:"tables"`
+	RedactFields   []string          `json:"redactFields,omitempty"`
+	Comparison     *ComparisonPolicy `json:"comparison,omitempty"`
 }
 
 type Table struct {

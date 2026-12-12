@@ -33,10 +33,14 @@ func SameHTTP(a, b workflow.Observation) bool {
 	return a.Status == b.Status && bytes.Equal(a.Body, b.Body)
 }
 
-func HTTP(requests []workflow.Request, baseline, candidate []workflow.Observation) []HTTPChange {
+func HTTP(requests []workflow.Request, baseline, candidate []workflow.Observation, equivalent map[int]bool) []HTTPChange {
 	changes := []HTTPChange{}
 	for i, response := range baseline {
-		if !SameHTTP(response, candidate[i]) {
+		same, compared := equivalent[i]
+		if !compared {
+			same = SameHTTP(response, candidate[i])
+		}
+		if !same {
 			changes = append(changes, HTTPChange{StepID: requests[i].ID, Baseline: response, Candidate: candidate[i]})
 		}
 	}
