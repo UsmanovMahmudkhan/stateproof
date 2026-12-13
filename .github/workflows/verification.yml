@@ -33,6 +33,16 @@ jobs:
           bash tests/http-id-comparison.sh
           make failure-cases
           make isolation
+      - name: Local report viewer browser regression
+        run: |
+          npm install --prefix "$RUNNER_TEMP/stateproof-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+          bin/stateproof view --port 7331 &
+          viewer=$!
+          trap 'kill "$viewer" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 --silent --show-error --fail http://127.0.0.1:7331/ > /dev/null
+          STATEPROOF_COMPARISON_REPORT=out/dependent-replay/http-comparison-report.json \
+            node tests/viewer-browser.mjs http://127.0.0.1:7331/ "$(command -v google-chrome)" \
+              "$RUNNER_TEMP/stateproof-browser/node_modules/playwright-core"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -30,6 +30,26 @@ function rowChange(change) {
     operations.has(change.baselineOperation) && operations.has(change.candidateOperation);
 }
 
+function idValue(value) {
+  return typeof value === "string" || (JSON.isRawJSON(value) && /^(0|-?[1-9][0-9]*)$/.test(value.rawJSON));
+}
+
+function idLocation(entry) {
+  return object(entry) && typeof entry.stepId === "string" && typeof entry.output === "string" &&
+    typeof entry.pointer === "string" && (entry.pointer === "" || entry.pointer.startsWith("/"));
+}
+
+function evidenceList(comparison, key, validate) {
+  return !Object.hasOwn(comparison, key) ||
+    (Array.isArray(comparison[key]) && comparison[key].every(entry => idLocation(entry) && validate(entry)));
+}
+
+function comparisonEvidence(value) {
+  return object(value) && typeof value.sha256 === "string" && /^[a-f0-9]{64}$/.test(value.sha256) &&
+    evidenceList(value, "generatedIDMatches", entry => idValue(entry.baseline) && idValue(entry.candidate)) &&
+    evidenceList(value, "referenceMismatches", entry => idValue(entry.expected));
+}
+
 export function parseReport(text) {
   if (text.length > maxReportBytes) throw new Error("This report exceeds the 64 MiB limit.");
   if (!text.trim()) throw new Error("This report is empty. Open a JSON file written by stateproof verify.");
@@ -52,11 +72,14 @@ export function parseReport(text) {
       !Number.isSafeInteger(comparedSteps) || comparedSteps < 0 ||
       !Array.isArray(report.httpDifferences) || !report.httpDifferences.every(httpChange) ||
       !Array.isArray(report.databaseDifferences) || !report.databaseDifferences.every(rowChange) ||
+      (Object.hasOwn(report, "comparison") && !comparisonEvidence(report.comparison)) ||
       ["failure", "snapshotSha256", "baselineImageId", "candidateImageId"]
         .some(key => Object.hasOwn(report, key) && typeof report[key] !== "string")) {
     throw new Error("This JSON does not match the StateProof verification report format.");
   }
-  return { ...report, comparedSteps };
+  const idDifferences = (report.comparison?.referenceMismatches ?? []).map(entry => ({ ...entry, mismatch: true }));
+  const idMatches = (report.comparison?.generatedIDMatches ?? []).map(entry => ({ ...entry, mismatch: false }));
+  return { ...report, comparedSteps, idEvidence: [...idDifferences, ...idMatches] };
 }
 
 export function formatValue(value, spacing = 2) {

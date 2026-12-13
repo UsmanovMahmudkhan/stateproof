@@ -74,7 +74,7 @@ details summary { cursor: pointer; font-weight: 650; }
 .evidence { margin-top: 26px; }
 .evidence-header { padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .evidence-header h2 { font-size: 20px; letter-spacing: -.02em; }
-.categories { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: #f0f3f9; }
+.categories { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: #f0f3f9; }
 .categories button { border: 1px solid transparent; border-radius: 5px; background: transparent; color: #34435f; min-height: 36px; padding: 6px 9px; font-size: 13px; font-weight: 660; white-space: nowrap; }
 .categories button:hover { background: #e4ebfc; }
 .categories button[aria-pressed="true"] { border-color: #b7c6e9; background: white; color: #1e3994; }
