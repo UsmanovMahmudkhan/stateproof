@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14
+
+- The local report viewer shows generated-ID matches, wrong references, and the HTTP comparison policy digest.
+
 ## 2026-12-13
 
 - Added opt-in HTTP comparison for generated IDs. Reports record matched IDs, incorrect references, and the applied policy digest.

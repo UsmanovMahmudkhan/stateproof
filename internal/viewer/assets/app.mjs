@@ -11,8 +11,9 @@ const outcomeDetails = {
 };
 
 const groups = {
-  http: { field: "httpDifferences", label: "HTTP", heading: "Changed steps" },
-  database: { field: "databaseDifferences", label: "PostgreSQL", heading: "Changed rows" },
+  http: { field: "httpDifferences", heading: "Changed steps", empty: "No HTTP differences were reported." },
+  database: { field: "databaseDifferences", heading: "Changed rows", empty: "No PostgreSQL differences were reported." },
+  ids: { field: "idEvidence", heading: "ID evidence", empty: "No generated ID matches or reference mismatches were reported." },
 };
 
 const metadata = [
@@ -59,7 +60,10 @@ async function load(source, read, focus) {
     const next = parseReport(await read());
     if (id !== loadID) return;
     report = next;
-    group = report.databaseDifferences.length ? "database" : "http";
+    if (report.idEvidence[0]?.mismatch) group = "ids";
+    else if (report.databaseDifferences.length) group = "database";
+    else if (report.httpDifferences.length || !report.idEvidence.length) group = "http";
+    else group = "ids";
     page = selected = 0;
     renderReport(source);
     put("load-status", "Opened " + source);
@@ -100,17 +104,25 @@ function renderReport(source) {
   put("row-count", count(report.databaseDifferences.length));
   put("http-tab-count", count(report.httpDifferences.length));
   put("db-tab-count", count(report.databaseDifferences.length));
+  put("id-tab-count", count(report.idEvidence.length));
+  get("show-ids").hidden = !report.comparison;
   put("initial-state", report.equivalentInitialState ? "Equivalent" : "Unconfirmed");
   const fields = get("provenance-fields");
   fields.replaceChildren();
   for (const [key, name] of metadata) {
     if (!report[key]) continue;
-    fields.append(element("div"));
-    fields.lastElementChild.append(element("dt", name), element("dd", compactLabel(report[key])));
+    fields.append(field(name, report[key]));
   }
+  if (report.comparison) fields.append(field("HTTP comparison policy SHA-256", report.comparison.sha256));
   get("provenance").hidden = !fields.childElementCount;
   get("provenance").open = false;
   renderEvidence();
+}
+
+function field(name, value) {
+  const entry = element("div");
+  entry.append(element("dt", name), element("dd", compactLabel(value)));
+  return entry;
 }
 
 function renderEvidence() {
@@ -118,11 +130,12 @@ function renderEvidence() {
   const rows = report[settings.field];
   const list = get("evidence-list");
   const detail = get("evidence-detail");
-  get("show-http").setAttribute("aria-pressed", String(group === "http"));
-  get("show-database").setAttribute("aria-pressed", String(group === "database"));
+  for (const category of Object.keys(groups)) {
+    get("show-" + category).setAttribute("aria-pressed", String(group === category));
+  }
   get("evidence-empty").hidden = rows.length > 0;
   get("evidence-browser").hidden = !rows.length;
-  put("evidence-empty", "No " + settings.label + " differences were reported.");
+  put("evidence-empty", settings.empty);
   list.replaceChildren();
   detail.replaceChildren();
   if (!rows.length) return;
@@ -140,6 +153,11 @@ function renderEvidence() {
       button.append(
         element("span", compactLabel(row.stepId), "entry-name"),
         element("span", formatValue(row.baseline.status) + " → " + formatValue(row.candidate.status), "entry-detail"),
+      );
+    } else if (group === "ids") {
+      button.append(
+        element("span", compactLabel(row.stepId), "entry-name"),
+        element("span", row.mismatch ? "Wrong reference" : "Matched ID", "entry-detail"),
       );
     } else {
       button.append(
@@ -164,7 +182,7 @@ function renderSelected() {
   }
   const row = report[groups[group].field][selected];
   const detail = get("evidence-detail");
-  const heading = element("h3", compactLabel(group === "http" ? row.stepId : row.table), "detail-heading");
+  const heading = element("h3", compactLabel(group === "database" ? row.table : row.stepId), "detail-heading");
   heading.id = "detail-heading";
   const pair = element("div", undefined, "comparison");
 
@@ -174,6 +192,23 @@ function renderSelected() {
       lane("Candidate", "HTTP " + formatValue(row.candidate.status), row.candidate.body, "No response body"),
     );
     detail.replaceChildren(heading, pair);
+    return;
+  }
+
+  if (group === "ids") {
+    const location = element("p", compactLabel(row.output + " · " + (row.pointer || "response body")), "detail-context");
+    if (row.mismatch) {
+      pair.append(
+        lane("Expected", "Candidate ID", row.expected, "ID absent"),
+        lane("Actual", "Candidate value", row.actual, "Reference missing"),
+      );
+    } else {
+      pair.append(
+        lane("Baseline", "Generated ID", row.baseline, "ID absent"),
+        lane("Candidate", "Generated ID", row.candidate, "ID absent"),
+      );
+    }
+    detail.replaceChildren(heading, location, pair);
     return;
   }
 
@@ -233,7 +268,7 @@ function clearReport() {
   get("empty").hidden = false;
   for (const id of [
     "report-outcome", "report-failure", "report-source", "outcome-summary", "step-count",
-    "http-count", "row-count", "http-tab-count", "db-tab-count", "initial-state", "provenance-fields",
+    "http-count", "row-count", "http-tab-count", "db-tab-count", "id-tab-count", "initial-state", "provenance-fields",
     "evidence-list", "evidence-detail", "page-position",
   ]) put(id, "");
   get("report-source").removeAttribute("title");
@@ -247,6 +282,7 @@ get("open-report").addEventListener("click", () => get("report-file").click());
 get("clear-report").addEventListener("click", clearReport);
 get("show-http").addEventListener("click", () => chooseGroup("http"));
 get("show-database").addEventListener("click", () => chooseGroup("database"));
+get("show-ids").addEventListener("click", () => chooseGroup("ids"));
 get("report-file").addEventListener("change", event => {
   const input = event.currentTarget;
   const file = input.files[0];

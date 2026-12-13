@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -7,6 +8,7 @@ const {
   STATEPROOF_VIEWER_URL,
   STATEPROOF_CHROMIUM,
   STATEPROOF_PLAYWRIGHT,
+  STATEPROOF_COMPARISON_REPORT,
 } = process.env;
 
 const [
@@ -61,7 +63,7 @@ async function focusWithTab(page, locator) {
       return;
     }
   }
-  assert.fail("the synthetic example control was not reachable via Tab");
+  assert.fail("the requested control was not reachable via Tab");
 }
 
 function luminance(cssColor) {
@@ -122,6 +124,7 @@ try {
   const detail = page.locator("#evidence-detail");
   const example = page.locator("#example-report");
   const clear = page.locator("#clear-report");
+  const generatedIDs = page.locator("#show-ids");
 
   const expectOutcome = (label) => outcome.filter({ hasText: new RegExp(label, "i") }).waitFor();
   const expectSource = (filename) => source.filter({ hasText: filename }).waitFor();
@@ -135,6 +138,7 @@ try {
   await expectOutcome("regression");
   await entries.filter({ hasText: "payment-1042" }).waitFor();
   assert.equal(await entries.count(), 1, "synthetic database evidence count");
+  assert.ok(await generatedIDs.isHidden(), "the example has no comparison policy");
   for (const value of ["refunded_cents", "300", "600"]) {
     await detail.filter({ hasText: value }).waitFor();
   }
@@ -188,6 +192,73 @@ try {
 
   await page.setViewportSize({ width: 390, height: 844 });
   await assertNoPageOverflow(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  if (STATEPROOF_COMPARISON_REPORT) {
+    const cliReport = await readFile(STATEPROOF_COMPARISON_REPORT, "utf8");
+    await upload("commerce-comparison.json", cliReport);
+    await expectSource("commerce-comparison.json");
+    await expectOutcome("regression");
+    assert.equal(await page.locator("#http-count").innerText(), "0");
+    assert.equal(await page.locator("#row-count").innerText(), "2");
+    await generatedIDs.click();
+    await entries.filter({ hasText: "find-order" }).click();
+    for (const value of ["baseline-order-1", "candidate-order-1", "/id", "orderId"]) {
+      await detail.filter({ hasText: value }).waitFor();
+    }
+  }
+
+  const digest = "d".repeat(64);
+  const baselineID = "large-id-placeholder";
+  const match = { stepId: "create-order", output: "orderId", pointer: "/id", baseline: baselineID, candidate: 7 };
+  const reference = { output: "orderId", pointer: "/id", expected: 7 };
+  const idRegression = report("regression");
+  idRegression.comparison = {
+    sha256: digest,
+    generatedIDMatches: [match],
+    referenceMismatches: [
+      { ...reference, stepId: "find-order", actual: hostile },
+      { ...reference, stepId: "list-orders", actual: null },
+      { ...reference, stepId: "get-order" },
+    ],
+  };
+
+  const beforeIDImport = requests.length;
+  const idPayload = JSON.stringify(idRegression).replace('"large-id-placeholder"', "9007199254740993");
+  await upload("wrong-reference.json", idPayload);
+  await expectSource("wrong-reference.json");
+  await entries.filter({ hasText: "find-order" }).waitFor();
+  assert.equal(await generatedIDs.getAttribute("aria-pressed"), "true");
+  assert.equal(await entries.count(), 4);
+  await detail.getByRole("heading", { name: "Expected", exact: true }).waitFor();
+  await detail.getByRole("heading", { name: "Actual", exact: true }).waitFor();
+  await detail.filter({ hasText: /<img.*viewer-smoke-probe/ }).waitFor();
+  assert.equal(await page.locator("#viewer-smoke-probe").count(), 0);
+
+  await entries.filter({ hasText: "list-orders" }).click();
+  await detail.locator(".lane-actual code").filter({ hasText: /^null$/ }).waitFor();
+  await entries.filter({ hasText: "get-order" }).click();
+  await detail.getByText("Reference missing", { exact: true }).waitFor();
+
+  await focusWithTab(page, generatedIDs);
+  assert.equal(await generatedIDs.evaluate(element => element.matches(":focus-visible")), true);
+  assert.equal(await generatedIDs.evaluate(element => getComputedStyle(element).transitionDuration), "0s");
+  await page.keyboard.press("Enter");
+  await entries.filter({ hasText: "create-order" }).click();
+  await detail.filter({ hasText: "9007199254740993" }).waitFor();
+  assert.ok(await textContrast(generatedIDs) >= 4.5);
+  await page.locator("#provenance summary").click();
+  await page.locator("#provenance-fields").getByText(digest, { exact: true }).waitFor();
+  await assertNoPageOverflow(page);
+  assert.equal(requests.length, beforeIDImport, "ID comparison import made a network request");
+
+  await upload("invalid-comparison.json", {
+    ...report("equivalent"),
+    comparison: { sha256: digest, generatedIDMatches: [{ ...match, candidate: {} }] },
+  });
+  await error.waitFor();
+  await expectSource("wrong-reference.json");
+  await expectOutcome("regression");
 
   await upload("incomplete.json", {
     ...report("incomplete"),
@@ -195,6 +266,7 @@ try {
   });
   await expectSource("incomplete.json");
   await expectOutcome("incomplete");
+  assert.ok(await generatedIDs.isHidden(), "ordinary reports hide the generated ID category");
   await page.getByText("Synthetic snapshot restore did not complete", { exact: true }).waitFor();
 
   for (const [name, data] of [["malformed.json", "{"], ["empty.json", ""]]) {
@@ -241,7 +313,7 @@ try {
   assert.deepEqual(unexpectedRequests, [], "viewer attempted requests outside its own origin");
   assert.ok(!requests.some((request) => request.endsWith("/viewer-smoke-missing")), "hostile markup loaded a resource");
 
-  console.log("Verified the example, report uploads, text rendering, keyboard access, and narrow viewport.");
+  console.log("Verified the example, report uploads, generated ID evidence, text rendering, keyboard access, and narrow viewport.");
   console.log("Contrast ratios for verdict, open button, and keyboard outline: " +
     [badgeContrast, buttonContrast, contrast(outline.color, outline.background)].map(value => value.toFixed(2)).join(", ") + ".");
   console.log("10,000 rows (" + Buffer.byteLength(maximumPayload) + " bytes), 50 per page, first page ready in " +
