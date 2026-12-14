@@ -103,7 +103,7 @@ func verify(ctx context.Context, cfg workflow.Config, recording workflow.Recordi
 	if !slices.Equal(cfg.RedactFields, recording.RedactFields) {
 		return errors.New("redactFields differ from the recording")
 	}
-	comparison, err := cfg.Comparison.Compile(recording)
+	comparison, err := cfg.Comparison.Compile(recording, cfg.Tables)
 	if err != nil {
 		return fmt.Errorf("invalid comparison policy: %w", err)
 	}
@@ -161,7 +161,7 @@ func verify(ctx context.Context, cfg workflow.Config, recording workflow.Recordi
 	}
 	report.ComparedSteps = len(requests)
 	report.HTTPDifferences = diff.HTTP(requests, baseline.observations, candidate.observations, httpComparison.Equivalent)
-	report.RowDifferences, err = diff.Rows(baseline.initial, baseline.final, candidate.final)
+	report.RowDifferences, err = diff.Rows(baseline.initial, baseline.final, candidate.final, httpComparison.PostgreSQLIDs)
 	if err != nil {
 		report.RowDifferences = []diff.RowChange{}
 		return err

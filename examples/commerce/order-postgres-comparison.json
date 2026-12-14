@@ -1,0 +1,23 @@
+{
+  "baselineImage": "stateproof-commerce:baseline",
+  "candidateImage": "stateproof-commerce:candidate",
+  "port": 8080,
+  "readyPath": "/actuator/health",
+  "tables": [
+    {"schema": "public", "name": "orders", "columns": ["id", "total_cents"]},
+    {"schema": "public", "name": "order_links", "columns": ["link_key", "order_id"]}
+  ],
+  "comparison": {
+    "version": 1,
+    "generatedIDs": [
+      {
+        "output": "orderId",
+        "httpReferences": [{"stepId": "find-order", "pointer": "/id"}],
+        "postgresColumns": [
+          {"schema": "public", "table": "orders", "column": "id"},
+          {"schema": "public", "table": "order_links", "column": "order_id"}
+        ]
+      }
+    ]
+  }
+}

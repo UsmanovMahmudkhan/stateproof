@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15
+
+- Added opt-in generated ID matching for projected PostgreSQL keys and references, including regressions with identical raw row values.
+
 ## 2026-12-14
 
 - The local report viewer shows generated-ID matches, wrong references, and the HTTP comparison policy digest.
