@@ -21,8 +21,9 @@ type ComparisonPolicy struct {
 }
 
 type GeneratedIDRule struct {
-	Output         string          `json:"output"`
-	HTTPReferences []HTTPReference `json:"httpReferences,omitempty"`
+	Output          string             `json:"output"`
+	HTTPReferences  []HTTPReference    `json:"httpReferences,omitempty"`
+	PostgresColumns []PostgreSQLColumn `json:"postgresColumns,omitempty"`
 }
 
 type HTTPReference struct {
@@ -30,9 +31,16 @@ type HTTPReference struct {
 	Pointer string `json:"pointer"`
 }
 
+type PostgreSQLColumn struct {
+	Schema string `json:"schema"`
+	Table  string `json:"table"`
+	Column string `json:"column"`
+}
+
 type HTTPComparison struct {
-	SHA256    string
-	selectors [][]idSelector
+	SHA256          string
+	selectors       [][]idSelector
+	postgresOutputs map[string]map[string]string
 }
 
 type idSelector struct {
@@ -63,9 +71,15 @@ type HTTPComparisonResult struct {
 	Equivalent          map[int]bool
 	GeneratedIDMatches  []GeneratedIDMatch
 	ReferenceMismatches []IDReferenceMismatch
+	PostgreSQLIDs       map[string]map[string]GeneratedIDPair
 }
 
-func (p *ComparisonPolicy) Compile(recording Recording) (*HTTPComparison, error) {
+type GeneratedIDPair struct {
+	Baseline  json.RawMessage
+	Candidate json.RawMessage
+}
+
+func (p *ComparisonPolicy) Compile(recording Recording, tables []Table) (*HTTPComparison, error) {
 	if p == nil {
 		return nil, nil
 	}
@@ -97,7 +111,14 @@ func (p *ComparisonPolicy) Compile(recording Recording) (*HTTPComparison, error)
 		}
 	}
 
-	c := &HTTPComparison{selectors: make([][]idSelector, len(recording.Steps))}
+	c := &HTTPComparison{
+		selectors:       make([][]idSelector, len(recording.Steps)),
+		postgresOutputs: map[string]map[string]string{},
+	}
+	projections := map[string][]string{}
+	for _, table := range tables {
+		projections[table.NameParts()] = table.Columns
+	}
 	used := map[string]bool{}
 	count := 0
 	producers := make([]producerIdentity, 0, len(p.GeneratedIDs))
@@ -110,10 +131,10 @@ func (p *ComparisonPolicy) Compile(recording Recording) (*HTTPComparison, error)
 			return nil, fmt.Errorf("output %s must be a unique string or number rule", rule.Output)
 		}
 		used[rule.Output] = true
-		if len(rule.HTTPReferences)+1 > maxIDSelectors-count {
-			return nil, errors.New("comparison policy exceeds 128 JSON selectors")
+		count += len(rule.HTTPReferences) + len(rule.PostgresColumns) + 1
+		if count > maxIDSelectors {
+			return nil, errors.New("comparison policy exceeds 128 selectors")
 		}
-		count += len(rule.HTTPReferences) + 1
 		producer := HTTPReference{StepID: recording.Steps[decl.index].Request.ID, Pointer: decl.output.Pointer}
 		producers = append(producers, producerIdentity{StepID: producer.StepID, Pointer: producer.Pointer, Type: decl.output.Type})
 		if err := c.add(decl.index, rule.Output, producer, decl.output.Type, recording.RedactFields); err != nil {
@@ -128,6 +149,9 @@ func (p *ComparisonPolicy) Compile(recording Recording) (*HTTPComparison, error)
 				return nil, err
 			}
 		}
+		if err := c.addPostgresColumns(rule, projections, recording.RedactFields); err != nil {
+			return nil, err
+		}
 	}
 	data, err := json.Marshal(struct {
 		Policy    *ComparisonPolicy  `json:"policy"`
@@ -139,6 +163,26 @@ func (p *ComparisonPolicy) Compile(recording Recording) (*HTTPComparison, error)
 	sum := sha256.Sum256(data)
 	c.SHA256 = hex.EncodeToString(sum[:])
 	return c, nil
+}
+
+func (c *HTTPComparison) addPostgresColumns(rule GeneratedIDRule, projections map[string][]string, redact []string) error {
+	for _, ref := range rule.PostgresColumns {
+		if !Identifier(ref.Schema) || !Identifier(ref.Table) || !Identifier(ref.Column) {
+			return fmt.Errorf("invalid PostgreSQL column selector for output %s", rule.Output)
+		}
+		table := ref.Schema + "." + ref.Table
+		if Sensitive(ref.Column, redact) || !slices.Contains(projections[table], ref.Column) {
+			return fmt.Errorf("PostgreSQL column selector for output %s must name a projected non-sensitive column", rule.Output)
+		}
+		if c.postgresOutputs[table] == nil {
+			c.postgresOutputs[table] = map[string]string{}
+		}
+		if _, exists := c.postgresOutputs[table][ref.Column]; exists {
+			return fmt.Errorf("duplicate PostgreSQL column selector for %s.%s", table, ref.Column)
+		}
+		c.postgresOutputs[table][ref.Column] = rule.Output
+	}
+	return nil
 }
 
 func (c *HTTPComparison) add(index int, name string, ref HTTPReference, kind string, redact []string) error {
@@ -202,7 +246,25 @@ func (c *HTTPComparison) Compare(baseline, candidate []Observation) (HTTPCompari
 		}
 		result.Equivalent[i] = equivalent
 	}
+	result.PostgreSQLIDs = c.postgresIDs(mapping)
 	return result, nil
+}
+
+func (c *HTTPComparison) postgresIDs(mapping correspondence) map[string]map[string]GeneratedIDPair {
+	pairs := map[string]map[string]GeneratedIDPair{}
+	for table, columns := range c.postgresOutputs {
+		for column, output := range columns {
+			pair := mapping.outputs[output]
+			if pair.left == pair.right {
+				continue
+			}
+			if pairs[table] == nil {
+				pairs[table] = map[string]GeneratedIDPair{}
+			}
+			pairs[table][column] = GeneratedIDPair{Baseline: evidenceJSON(pair.left), Candidate: evidenceJSON(pair.right)}
+		}
+	}
+	return pairs
 }
 
 func (r *HTTPComparisonResult) compareStep(baseline, candidate Observation, selectors []idSelector, mapping correspondence) (bool, error) {

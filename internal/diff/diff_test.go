@@ -15,7 +15,7 @@ func TestRowsDistinguishMutationsAndSuppressSharedChanges(t *testing.T) {
 	baseline := state(row("[1,2]", "{\"cents\":300}"), row("[7,8]", "{\"cents\":500}"))
 	candidate := state(row("[1,2]", "{\"cents\":600}"), row("[3,4]", "{\"cents\":0}"),
 		row("[5,6]", "{\"cents\":null}"), row("[7,8]", "{\"cents\":500}"))
-	changes, err := Rows(before, baseline, candidate)
+	changes, err := Rows(before, baseline, candidate, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,11 +54,11 @@ func FuzzRowOrder(f *testing.F) {
 		}
 		a, b := row("[1,1]", string(left)), row("[1,2]", string(right))
 		before := state()
-		rows1, err := Rows(before, state(a, b), state())
+		rows1, err := Rows(before, state(a, b), state(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rows2, err := Rows(before, state(b, a), state())
+		rows2, err := Rows(before, state(b, a), state(), nil)
 		if err != nil || !reflect.DeepEqual(rows1, rows2) {
 			t.Fatalf("diff depends on insertion order")
 		}

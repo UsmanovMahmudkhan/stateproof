@@ -31,6 +31,7 @@ jobs:
           make acceptance
           bash tests/dependent-replay.sh
           bash tests/http-id-comparison.sh
+          bash tests/postgres-id-comparison.sh
           make failure-cases
           make isolation
       - name: Local report viewer browser regression
@@ -53,6 +54,8 @@ jobs:
             out/demo/repeated.json
             out/dependent-replay/report.json
             out/dependent-replay/http-comparison-report.json
+            out/postgres-id-comparison/equivalent/report.json
+            out/postgres-id-comparison/wrong-reference/report.json
           if-no-files-found: ignore
 
   security:

@@ -24,8 +24,66 @@ func observations(first, second string) []Observation {
 	return []Observation{{Status: 201, Body: json.RawMessage(first)}, {Status: 200, Body: json.RawMessage(second)}, {Status: 200}}
 }
 
+func TestPostgresColumnsUseTheResolvedHTTPPair(t *testing.T) {
+	recording := comparisonRecording()
+	projected := []Table{{Schema: "public", Name: "orders", Columns: []string{"id", "parent_id"}}}
+	policy := orderPolicy()
+	withoutPostgres, err := policy.Compile(recording, projected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy.GeneratedIDs[0].PostgresColumns = []PostgreSQLColumn{
+		{Schema: "public", Table: "orders", Column: "id"},
+		{Schema: "public", Table: "orders", Column: "parent_id"},
+	}
+	compiled, err := policy.Compile(recording, projected)
+	if err != nil || compiled.SHA256 == withoutPostgres.SHA256 {
+		t.Fatalf("digest did not incorporate PostgreSQL selectors: %v", err)
+	}
+	base := observations(`{"id":"base"}`, `{"id":"base"}`)
+	cand := observations(`{"id":"cand"}`, `{"id":"cand"}`)
+	result, err := compiled.Compare(base, cand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range []string{"id", "parent_id"} {
+		pair := result.PostgreSQLIDs["public.orders"][col]
+		if string(pair.Baseline) != `"base"` || string(pair.Candidate) != `"cand"` {
+			t.Fatalf("unexpected pair for %s: %+v", col, pair)
+		}
+	}
+	same, err := compiled.Compare(base, base)
+	if err != nil || len(same.PostgreSQLIDs) != 0 {
+		t.Fatalf("equal IDs should keep exact comparison: %+v, %v", same, err)
+	}
+}
+
+func TestPostgresSelectorsRequireUniqueProjectedSafeColumns(t *testing.T) {
+	recording := comparisonRecording()
+	recording.RedactFields = []string{"external_value"}
+	tables := []Table{{Schema: "public", Name: "orders", Columns: []string{"id", "external_value"}}}
+	valid := PostgreSQLColumn{Schema: "public", Table: "orders", Column: "id"}
+	for _, tc := range []struct {
+		name      string
+		selectors []PostgreSQLColumn
+	}{
+		{"duplicate", []PostgreSQLColumn{valid, valid}},
+		{"outside projection", []PostgreSQLColumn{{Schema: "public", Table: "orders", Column: "unobserved"}}},
+		{"sensitive", []PostgreSQLColumn{{Schema: "public", Table: "orders", Column: "external_value"}}},
+		{"invalid identifier", []PostgreSQLColumn{{Schema: "public", Table: "orders", Column: "order.id"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			policy := orderPolicy()
+			policy.GeneratedIDs[0].PostgresColumns = tc.selectors
+			if _, err := policy.Compile(recording, tables); err == nil {
+				t.Fatal("accepted invalid PostgreSQL column selector")
+			}
+		})
+	}
+}
+
 func TestGeneratedIDComparisonPreservesRawBodiesAndScope(t *testing.T) {
-	policy, err := orderPolicy().Compile(comparisonRecording())
+	policy, err := orderPolicy().Compile(comparisonRecording(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,14 +104,14 @@ func TestGeneratedIDComparisonPreservesRawBodiesAndScope(t *testing.T) {
 	if string(left[0].Body) != `{"id":"base","amount":1250}` || string(right[1].Body) != `{"id":"candidate","amount":1250}` {
 		t.Fatal("comparison changed the raw observations")
 	}
-	samePolicy, err := orderPolicy().Compile(comparisonRecording())
+	samePolicy, err := orderPolicy().Compile(comparisonRecording(), nil)
 	if err != nil || samePolicy.SHA256 != policy.SHA256 || len(policy.SHA256) != 64 {
 		t.Fatalf("policy fingerprint is unstable: %v", err)
 	}
 }
 
 func TestGeneratedIDComparisonPreservesRegression(t *testing.T) {
-	policy, err := orderPolicy().Compile(comparisonRecording())
+	policy, err := orderPolicy().Compile(comparisonRecording(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +156,7 @@ func TestGeneratedIDComparisonRejectsUnreliableMapping(t *testing.T) {
 	recording.Steps[0].Request.Outputs["secondId"] = Output{Type: "string", Pointer: "/second"}
 	policy := orderPolicy()
 	policy.GeneratedIDs = append(policy.GeneratedIDs, GeneratedIDRule{Output: "secondId"})
-	compiled, err := policy.Compile(recording)
+	compiled, err := policy.Compile(recording, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +196,7 @@ func TestComparisonPolicyRejectsInvalidSelectors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			policy, recording := orderPolicy(), comparisonRecording()
 			tc.edit(policy, &recording)
-			if _, err := policy.Compile(recording); err == nil {
+			if _, err := policy.Compile(recording, nil); err == nil {
 				t.Fatal("accepted an invalid comparison policy")
 			}
 		})
@@ -149,7 +207,7 @@ func TestGeneratedIDComparisonUsesExactIntegerIdentity(t *testing.T) {
 	recording := comparisonRecording()
 	recording.Steps[0].Request.Outputs["orderId"] = Output{Pointer: "/id", Type: "number"}
 	config := orderPolicy()
-	policy, err := config.Compile(recording)
+	policy, err := config.Compile(recording, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +224,7 @@ func TestGeneratedIDComparisonUsesExactIntegerIdentity(t *testing.T) {
 		}
 	}
 	recording.Steps[0].Request.Outputs["orderId"] = Output{Pointer: "/anotherId", Type: "number"}
-	other, err := config.Compile(recording)
+	other, err := config.Compile(recording, nil)
 	if err != nil || other.SHA256 == policy.SHA256 {
 		t.Fatalf("resolved producer is missing from policy fingerprint: %v", err)
 	}
@@ -175,7 +233,7 @@ func TestGeneratedIDComparisonUsesExactIntegerIdentity(t *testing.T) {
 func TestGeneratedIDComparisonDistinguishesMissingRootFromNull(t *testing.T) {
 	config := orderPolicy()
 	config.GeneratedIDs[0].HTTPReferences[0].Pointer = ""
-	policy, err := config.Compile(comparisonRecording())
+	policy, err := config.Compile(comparisonRecording(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

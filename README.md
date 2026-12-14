@@ -56,7 +56,7 @@ The viewer opens a synthetic example. Use **Open report** to inspect a JSON file
 
 Version 2 workflows can use a value returned by an earlier response in a later request. For example, an order lookup uses the ID returned when that same environment created the order. See the [workflow format](docs/workflows.md) and [order example](examples/commerce/order-workflow.json).
 
-Opt-in HTTP comparison can treat explicitly mapped generated IDs as equivalent while checking their later references and other response fields. See the [HTTP comparison guide](docs/http-comparison.md).
+Opt-in comparison can align generated IDs in selected HTTP fields and PostgreSQL columns while checking references and business values. See the [generated ID comparison guide](docs/http-comparison.md).
 
 ## Data and isolation
 
