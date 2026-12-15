@@ -42,6 +42,7 @@ jobs:
           trap 'kill "$viewer" 2>/dev/null || true' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 --silent --show-error --fail http://127.0.0.1:7331/ > /dev/null
           STATEPROOF_COMPARISON_REPORT=out/dependent-replay/http-comparison-report.json \
+            STATEPROOF_POSTGRES_REPORT=out/postgres-id-comparison/wrong-reference/report.json \
             node tests/viewer-browser.mjs http://127.0.0.1:7331/ "$(command -v google-chrome)" \
               "$RUNNER_TEMP/stateproof-browser/node_modules/playwright-core"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

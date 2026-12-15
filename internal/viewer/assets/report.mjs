@@ -27,7 +27,20 @@ function rowChange(change) {
     Array.isArray(change.keyColumns) && change.keyColumns.every(column => typeof column === "string") &&
     Array.isArray(change.key) && change.key.length === change.keyColumns.length &&
     [change.before, change.baseline, change.candidate].every(row => row === null || object(row)) &&
-    operations.has(change.baselineOperation) && operations.has(change.candidateOperation);
+    operations.has(change.baselineOperation) && operations.has(change.candidateOperation) &&
+    (!Object.hasOwn(change, "candidateKey") || (
+      change.baseline !== null && change.candidate !== null &&
+      Array.isArray(change.candidateKey) && change.candidateKey.length === change.keyColumns.length
+    )) &&
+    (!Object.hasOwn(change, "idCorrespondenceColumns") || referenceColumns(change));
+}
+
+function referenceColumns(change) {
+  const columns = change.idCorrespondenceColumns;
+  return change.baseline !== null && change.candidate !== null &&
+    Array.isArray(columns) && columns.length <= 64 && new Set(columns).size === columns.length &&
+    columns.every(column => typeof column === "string" && column.length > 0 &&
+      Object.hasOwn(change.baseline, column) && Object.hasOwn(change.candidate, column));
 }
 
 function idValue(value) {

@@ -11,6 +11,8 @@ The bundled synthetic refund example opens automatically. For a report generated
 
 The summary shows the outcome, compared steps, HTTP and PostgreSQL difference counts, and initial state verification. Choose an evidence category and an entry to see baseline and candidate payloads. PostgreSQL entries also include the row state before replay. The viewer shows 50 entries per page and labels detail previews when they reach the display limit. Inputs are limited to 64 MiB. A failed import shows a message and leaves the last successfully opened report available.
 
+A PostgreSQL entry shows both primary keys when StateProof aligned rows with different generated keys. **Generated ID reference mismatch** names the columns that matched a generated ID in only one lane. The reason stays visible when the baseline and candidate row JSON look identical. Run `bash tests/postgres-id-comparison.sh` with the CLI and commerce images built and open `out/postgres-id-comparison/wrong-reference/report.json` to see this case.
+
 When the report contains an HTTP comparison policy, **Generated IDs** shows accepted matches and wrong references with the workflow step, output name, and JSON Pointer. A wrong reference shows the expected candidate ID and the actual candidate value. A missing reference has its own label. **Report metadata** shows the policy digest. To try this with the bundled commerce fixture after `make demo`, run `bash tests/dependent-replay.sh` followed by `bash tests/http-id-comparison.sh` and open `out/dependent-replay/http-comparison-report.json`.
 
 The CLI serves the viewer and example from loopback. The browser reads selected reports locally, preserves numeric spellings, and inserts report text as text nodes. **Clear report** removes the active report from the view. [JSON.rawJSON reference](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/rawJSON)
@@ -20,3 +22,5 @@ The CLI serves the viewer and example from loopback. The browser reads selected 
 With the viewer running, use Node.js, Chromium, and `playwright-core` to run the browser regression test. Pass the viewer URL, the Chromium executable, and the installed package directory.
 
     node tests/viewer-browser.mjs http://127.0.0.1:7331/ /usr/bin/chromium /path/to/node_modules/playwright-core
+
+Set `STATEPROOF_POSTGRES_REPORT` to the wrong-reference fixture report to include the CLI-generated PostgreSQL case in the smoke test.

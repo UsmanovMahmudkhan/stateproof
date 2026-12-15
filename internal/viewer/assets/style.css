@@ -96,14 +96,23 @@ details summary { cursor: pointer; font-weight: 650; }
 #evidence-detail { min-width: 0; padding: 18px; }
 .detail-heading { font-size: 17px; font-family: var(--mono); overflow-wrap: anywhere; }
 .detail-context { margin-top: 5px; color: var(--muted); font: 12px/1.45 var(--mono); overflow-wrap: anywhere; }
+.row-reference { margin-top: 14px; padding: 12px; border: 1px solid #e3c689; border-radius: 8px; color: #643b19; background: #fff7e7; font-size: 13px; }
+.row-reference h4 { margin: 0 0 4px; font-size: 14px; }
+.reference-columns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.reference-columns li { min-width: 0; max-width: 100%; padding: 2px 7px; border: 1px solid #e3c689; border-radius: 4px; overflow-wrap: anywhere; }
 .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
 .lane { min-width: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .lane-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 10px; padding: 9px 12px; background: #f1f5fa; border-bottom: 1px solid var(--line); }
 .lane-candidate .lane-heading { background: #edf1ff; }
 .lane-heading h4 { margin: 0; font-size: 13px; }
 .lane-heading span { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.lane-key { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #f7f9fc; font-size: 12px; overflow-wrap: anywhere; }
+.lane-key dt { color: var(--muted); font-weight: 650; }
+.lane-key dd { margin: 3px 0 0; }
 .payload { background: #fcfdff; min-width: 0; }
 .payload pre { margin: 0; max-height: 25rem; overflow: auto; padding: 12px; color: #172340; font: 12px/1.6 var(--mono); }
+.lane-key .payload { background: transparent; }
+.lane-key .payload pre { max-height: 5rem; padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .payload-empty { padding: 12px; font-size: 13px; color: var(--muted); }
 .clip-notice { padding: 7px 12px; border-top: 1px solid var(--line); color: #773f09; font-size: 12px; }
 .before { margin-top: 12px; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
