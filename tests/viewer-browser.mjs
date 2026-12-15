@@ -9,6 +9,7 @@ const {
   STATEPROOF_CHROMIUM,
   STATEPROOF_PLAYWRIGHT,
   STATEPROOF_COMPARISON_REPORT,
+  STATEPROOF_POSTGRES_REPORT,
 } = process.env;
 
 const [
@@ -122,6 +123,8 @@ try {
   const outcome = page.locator("#report-outcome");
   const entries = page.locator("#evidence-list [data-evidence-index]");
   const detail = page.locator("#evidence-detail");
+  const referenceWarning = detail.locator(".row-reference");
+  const referenceColumns = referenceWarning.locator(".reference-columns code");
   const example = page.locator("#example-report");
   const clear = page.locator("#clear-report");
   const generatedIDs = page.locator("#show-ids");
@@ -139,6 +142,9 @@ try {
   await entries.filter({ hasText: "payment-1042" }).waitFor();
   assert.equal(await entries.count(), 1, "synthetic database evidence count");
   assert.ok(await generatedIDs.isHidden(), "the example has no comparison policy");
+  assert.ok(await referenceWarning.isHidden(), "legacy rows have no reference warning");
+  assert.equal(await detail.locator(".lane-key").count(), 0, "legacy rows use a common key");
+  await detail.locator(".detail-context").filter({ hasText: "payment-1042" }).waitFor();
   for (const value of ["refunded_cents", "300", "600"]) {
     await detail.filter({ hasText: value }).waitFor();
   }
@@ -206,6 +212,85 @@ try {
     for (const value of ["baseline-order-1", "candidate-order-1", "/id", "orderId"]) {
       await detail.filter({ hasText: value }).waitFor();
     }
+  }
+
+  const beforePostgresImport = requests.length;
+  if (STATEPROOF_POSTGRES_REPORT) {
+    const cliReport = await readFile(STATEPROOF_POSTGRES_REPORT, "utf8");
+    await upload("postgres-comparison.json", cliReport);
+    await expectSource("postgres-comparison.json");
+    await expectOutcome("regression");
+    assert.equal(await page.locator("#http-count").innerText(), "0");
+    assert.equal(await page.locator("#row-count").innerText(), "1");
+    await entries.filter({ hasText: "public.order_links" }).click();
+    await referenceWarning.getByRole("heading", { name: "Generated ID reference mismatch", exact: true }).waitFor();
+    assert.deepEqual(await referenceColumns.allTextContents(), ["order_id"]);
+    const expectedRow = { link_key: "latest-order", order_id: "baseline-order-1" };
+    for (const side of ["baseline", "candidate"]) {
+      const payload = detail.locator(".lane-" + side + " .payload code");
+      assert.deepEqual(JSON.parse(await payload.textContent()), expectedRow, "raw " + side + " row changed");
+    }
+    await detail.locator(".detail-context").filter({ hasText: "latest-order" }).waitFor();
+    assert.equal(await detail.locator(".lane-key").count(), 0, "a common key needs no duplicate lane keys");
+  }
+
+  const baselineInteger = "9007199254740993";
+  const candidateInteger = "9007199254740995";
+  const longColumn = "reference_" + "x".repeat(52);
+  const baselineText = "baseline-" + "x".repeat(250) + hostile;
+  const candidateText = "candidate-" + "x".repeat(250) + hostile;
+  const alignedRow = {
+    table: "public.order_links",
+    keyColumns: ["tenant", "link_id"],
+    key: [baselineText, "baseline-key-integer"],
+    candidateKey: [candidateText, "candidate-key-integer"],
+    before: null,
+    baseline: { tenant: baselineText, link_id: "baseline-key-integer", order_id: "baseline-order", [longColumn]: "baseline-order" },
+    candidate: { tenant: candidateText, link_id: "candidate-key-integer", order_id: "baseline-order", [longColumn]: "baseline-order" },
+    baselineOperation: "insert",
+    candidateOperation: "insert",
+    idCorrespondenceColumns: ["order_id", longColumn],
+  };
+  const alignedReport = { ...report("regression"), databaseDifferences: [alignedRow] };
+  const alignedPayload = JSON.stringify(alignedReport)
+    .replaceAll('"baseline-key-integer"', baselineInteger)
+    .replaceAll('"candidate-key-integer"', candidateInteger);
+  await upload("aligned-postgres.json", alignedPayload);
+  await expectSource("aligned-postgres.json");
+  const alignedEntry = entries.filter({ hasText: "public.order_links" });
+  await focusWithTab(page, alignedEntry);
+  assert.equal(await alignedEntry.evaluate(element => element.matches(":focus-visible")), true);
+  await alignedEntry.getByText(/Reference mismatch/).waitFor();
+  await page.keyboard.press("Enter");
+  await referenceWarning.getByRole("heading", { name: "Generated ID reference mismatch", exact: true }).waitFor();
+  assert.deepEqual(await referenceColumns.allTextContents(), ["order_id", longColumn]);
+
+  for (const [side, integer, value] of [
+    ["baseline", baselineInteger, baselineText],
+    ["candidate", candidateInteger, candidateText],
+  ]) {
+    const laneKey = detail.locator(".lane-" + side + " .lane-key");
+    assert.match(await laneKey.innerText(), /Primary key/);
+    const key = await laneKey.locator("code").textContent();
+    assert.deepEqual(JSON.parse(key.replace(integer, JSON.stringify(integer))), [value, integer]);
+  }
+  assert.equal(await page.locator("#viewer-smoke-probe").count(), 0, "key text became an HTML element");
+  assert.ok(await textContrast(referenceWarning) >= 4.5, "the mismatch warning needs readable contrast");
+  await assertNoPageOverflow(page);
+  assert.equal(requests.length, beforePostgresImport, "PostgreSQL comparison import made a network request");
+
+  for (const [name, metadata] of [
+    ["short-key.json", { candidateKey: ["candidate"] }],
+    ["non-string-column.json", { idCorrespondenceColumns: [1] }],
+    ["duplicate-column.json", { idCorrespondenceColumns: ["order_id", "order_id"] }],
+  ]) {
+    await error.waitFor({ state: "hidden" });
+    await upload(name, { ...alignedReport, databaseDifferences: [{ ...alignedRow, ...metadata }] });
+    await error.waitFor();
+    await expectSource("aligned-postgres.json");
+    await expectOutcome("regression");
+    await referenceWarning.waitFor();
+    await upload("aligned-postgres.json", alignedPayload);
   }
 
   const digest = "d".repeat(64);
@@ -313,7 +398,7 @@ try {
   assert.deepEqual(unexpectedRequests, [], "viewer attempted requests outside its own origin");
   assert.ok(!requests.some((request) => request.endsWith("/viewer-smoke-missing")), "hostile markup loaded a resource");
 
-  console.log("Verified the example, report uploads, generated ID evidence, text rendering, keyboard access, and narrow viewport.");
+  console.log("Verified the example, report uploads, HTTP and PostgreSQL ID evidence, text rendering, keyboard access, and narrow viewport.");
   console.log("Contrast ratios for verdict, open button, and keyboard outline: " +
     [badgeContrast, buttonContrast, contrast(outline.color, outline.background)].map(value => value.toFixed(2)).join(", ") + ".");
   console.log("10,000 rows (" + Buffer.byteLength(maximumPayload) + " bytes), 50 per page, first page ready in " +

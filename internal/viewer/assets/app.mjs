@@ -160,9 +160,11 @@ function renderEvidence() {
         element("span", row.mismatch ? "Wrong reference" : "Matched ID", "entry-detail"),
       );
     } else {
+      const key = formatValue(row.key, 0);
+      const label = row.idCorrespondenceColumns?.length ? "Reference mismatch · " + key : key;
       button.append(
         element("span", compactLabel(row.table), "entry-name"),
-        element("span", compactLabel(formatValue(row.key, 0)), "entry-detail"),
+        element("span", compactLabel(label), "entry-detail"),
       );
     }
     const item = element("li");
@@ -212,31 +214,65 @@ function renderSelected() {
     return;
   }
 
-  for (const side of ["baseline", "candidate"]) {
-    const label = side === "baseline" ? "Baseline" : "Candidate";
-    pair.append(lane(label, row[side + "Operation"], row[side] ?? undefined, "Row absent"));
-  }
-  const context = element("p", compactLabel(row.keyColumns.join(", ") + " = " + formatValue(row.key, 0)), "detail-context");
+  const differentKeys = row.candidateKey !== undefined;
+  const columns = row.keyColumns.join(", ");
+  const keyContext = differentKeys ? "Primary key columns · " + columns : columns + " = " + formatValue(row.key, 0);
+  const context = element("p", compactLabel(keyContext), "detail-context");
+  pair.append(
+    lane("Baseline", row.baselineOperation, row.baseline ?? undefined, "Row absent",
+      differentKeys ? primaryKey(row.key) : undefined),
+    lane("Candidate", row.candidateOperation, row.candidate ?? undefined, "Row absent",
+      differentKeys ? primaryKey(row.candidateKey) : undefined),
+  );
   const before = element("details", undefined, "before");
   before.append(element("summary", "Before replay"), payload(row.before ?? undefined, "Row absent"));
-  detail.replaceChildren(heading, context, pair, before);
+  detail.replaceChildren(heading, context);
+  if (row.idCorrespondenceColumns?.length) detail.append(referenceMismatch(row.idCorrespondenceColumns));
+  detail.append(pair, before);
 }
 
-function lane(name, extra, value, emptyMessage) {
+function primaryKey(key) {
+  const fields = element("dl", undefined, "lane-key");
+  const value = element("dd");
+  value.append(payload(key, "", 0));
+  fields.append(element("dt", "Primary key"), value);
+  return fields;
+}
+
+function referenceMismatch(columns) {
+  const panel = element("section", undefined, "row-reference");
+  const list = element("ul", undefined, "reference-columns");
+  list.setAttribute("role", "list");
+  for (const column of columns) {
+    const item = element("li");
+    item.append(element("code", compactLabel(column)));
+    list.append(item);
+  }
+  panel.append(
+    element("h4", "Generated ID reference mismatch"),
+    element("p", "These columns matched the generated ID in only one lane."),
+    list,
+  );
+  return panel;
+}
+
+function lane(name, extra, value, emptyMessage, context) {
   const box = element("section", undefined, "lane lane-" + name.toLowerCase());
   const heading = element("div", undefined, "lane-heading");
   heading.append(element("h4", name), element("span", extra));
-  box.append(heading, payload(value, emptyMessage));
+  box.append(heading);
+  if (context) box.append(context);
+  box.append(payload(value, emptyMessage));
   return box;
 }
 
-function payload(value, emptyMessage) {
+function payload(value, emptyMessage, spacing = 2) {
   const box = element("div", undefined, "payload");
   if (value === undefined) {
     box.append(element("p", emptyMessage, "payload-empty"));
     return box;
   }
-  const text = formatValue(value);
+  const text = formatValue(value, spacing);
   const pre = element("pre");
   pre.tabIndex = 0;
   pre.append(element("code", text.slice(0, previewLimit)));

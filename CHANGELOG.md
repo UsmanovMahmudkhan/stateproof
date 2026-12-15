@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16
+
+- The report viewer shows aligned PostgreSQL keys per lane and names the columns responsible for generated ID reference mismatches.
+
 ## 2026-12-15
 
 - Added opt-in generated ID matching for projected PostgreSQL keys and references, including regressions with identical raw row values.

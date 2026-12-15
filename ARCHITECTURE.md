@@ -34,4 +34,4 @@ The database comparison observes committed final state for the configured tables
 
 ## Local report viewer
 
-The `view` command serves embedded static assets and a synthetic example on IPv4 loopback. It accepts requests for those assets from the bound local address. Real reports are opened through the browser file picker and parsed in browser memory. The viewer uses text-only DOM insertion for report values and displays the verification outcome, HTTP and PostgreSQL differences, and optional generated-ID matches and reference mismatches. [Viewer guide](docs/report-viewer.md)
+The `view` command serves embedded static assets and a synthetic example on IPv4 loopback. It accepts requests for those assets from the bound local address. Real reports are opened through the browser file picker and parsed in browser memory. The viewer uses text-only DOM insertion for report values and displays the verification outcome, HTTP and PostgreSQL differences, and optional generated-ID evidence. PostgreSQL evidence shows aligned primary keys per lane and names columns with a reference mismatch. [Viewer guide](docs/report-viewer.md)
